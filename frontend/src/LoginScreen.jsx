@@ -5,7 +5,7 @@ const USE_MOCK = false;
 export default function LoginScreen({ onLoginSuccess, onGoToRegister }) {
   const videoRef = useRef(null);
   const [cameraReady, setCameraReady] = useState(false);
-  const [status, setStatus] = useState("idle");
+  const [status, setStatus] = useState("idle"); // "idle" | "loading" | "success" | "error"
   const [message, setMessage] = useState("");
   const streamRef = useRef(null);
 
@@ -23,15 +23,17 @@ export default function LoginScreen({ onLoginSuccess, onGoToRegister }) {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user" }
       });
-      videoRef.current.srcObject = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
       streamRef.current = stream;
       setCameraReady(true);
     } catch (err) {
       setStatus("error");
       if (err.name === "NotAllowedError") {
-        setMessage("Camera access denied.");
+        setMessage("Camera access denied. Please check site permissions.");
       } else if (err.name === "NotFoundError") {
-        setMessage("No camera found.");
+        setMessage("No camera found on this device.");
       } else {
         setMessage("Camera error: " + err.message);
       }
@@ -40,11 +42,20 @@ export default function LoginScreen({ onLoginSuccess, onGoToRegister }) {
 
   function captureFrame() {
     const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+      return null;
+    }
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
-    return new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    const ctx = canvas.getContext("2d");
+    
+    // Mirror the frame drawing to match what user sees
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    
+    return new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.95));
   }
 
   async function handleLogin() {
@@ -58,17 +69,16 @@ export default function LoginScreen({ onLoginSuccess, onGoToRegister }) {
       if (USE_MOCK) {
         await new Promise(r => setTimeout(r, 1200));
         data = { token: "mock-jwt-token-abc123", name: "Aarush" };
-        // To test failure, comment above line and uncomment below:
-        // data = { reason: "Face not recognized" };
       } else {
         const imageBlob = await captureFrame();
         if (!imageBlob || imageBlob.size < 1000) {
           setStatus("error");
-          setMessage("Captured image is invalid or empty. Ensure camera is working.");
+          setMessage("Camera is initializing. Please wait a moment and try again.");
           return;
         }
         const formData = new FormData();
         formData.append("selfie", imageBlob, "selfie.jpg");
+        
         const response = await fetch("http://localhost:8080/login", {
           method: "POST",
           body: formData,
@@ -79,55 +89,56 @@ export default function LoginScreen({ onLoginSuccess, onGoToRegister }) {
 
       if (ok && data.token) {
         setStatus("success");
-        setMessage("Login successful!");
-        onLoginSuccess(data.token, data.name || "User");
+        setMessage("Verification successful!");
+        setTimeout(() => {
+          onLoginSuccess(data.token, data.name || "User");
+        }, 800);
       } else {
         setStatus("error");
-        setMessage(data.detail || data.reason || "Login failed. Face not recognized.");
+        setMessage(data.detail || "Authentication failed. Face not recognized.");
       }
 
     } catch (err) {
       setStatus("error");
-      setMessage("Network error: " + err.message);
+      setMessage("Network connection error: " + err.message);
     }
   }
 
   return (
-    <div style={styles.page}>
-      <div style={styles.card}>
-        <h2 style={styles.title}>Face Login</h2>
-        <video ref={videoRef} autoPlay playsInline muted style={styles.video} />
+    <div className="page-container">
+      <div className="glass-card">
+        <h2 className="card-title">Biometric Portal</h2>
+
+        <div className={`camera-wrapper ${cameraReady ? "active" : ""} ${status === "loading" ? "loading" : ""}`}>
+          <video ref={videoRef} autoPlay playsInline muted className="camera-video" />
+          <div className="scan-line" />
+          <div className="viewfinder-bracket bracket-tl" />
+          <div className="viewfinder-bracket bracket-tr" />
+          <div className="viewfinder-bracket bracket-bl" />
+          <div className="viewfinder-bracket bracket-br" />
+        </div>
+
         <button
           onClick={handleLogin}
           disabled={!cameraReady || status === "loading"}
-          style={{ ...styles.button, opacity: (!cameraReady || status === "loading") ? 0.6 : 1 }}
+          className="btn-primary"
         >
-          {status === "loading" ? "Verifying face..." : "Login with Face"}
+          {status === "loading" ? "Authenticating Face..." : "Scan & Verify Identity"}
         </button>
-    {message && (
-          <p style={{ color: status === "error" ? "#e53e3e" : "#38a169", marginTop: "12px" }}>
+
+        {message && (
+          <div className={`status-msg ${status === "error" ? "error" : "success"}`}>
             {message}
-          </p>
+          </div>
         )}
 
-        <p style={{ margin: "4px 0 0", fontSize: "14px", color: "#718096" }}>
-          No account?{" "}
-          <span
-            style={{ color: "#2563eb", cursor: "pointer", fontWeight: "600" }}
-            onClick={onGoToRegister}
-          >
-            Register here
+        <p className="nav-text">
+          Access credentials missing?{" "}
+          <span className="nav-link" onClick={onGoToRegister}>
+            Request Enrollment
           </span>
         </p>
       </div>
     </div>
   );
 }
-
-const styles = {
-  page:   { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f4f8" },
-  card:   { background: "#fff", borderRadius: "12px", padding: "32px", boxShadow: "0 4px 20px rgba(0,0,0,0.1)", display: "flex", flexDirection: "column", alignItems: "center", gap: "16px", width: "360px" },
-  title:  { margin: 0, fontSize: "22px", fontWeight: "700" },
-  video:  { width: "300px", height: "225px", borderRadius: "8px", background: "#000", border: "2px solid #e2e8f0" },
-  button: { padding: "12px 28px", fontSize: "16px", fontWeight: "600", background: "#2563eb", color: "#fff", border: "none", borderRadius: "8px", cursor: "pointer", width: "100%" },
-};

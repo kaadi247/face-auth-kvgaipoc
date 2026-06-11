@@ -6,7 +6,7 @@ export default function RegisterScreen({ onGoToLogin }) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const [cameraReady, setCameraReady] = useState(false);
-  const [status, setStatus] = useState("idle");
+  const [status, setStatus] = useState("idle"); // "idle" | "loading" | "success" | "error"
   const [message, setMessage] = useState("");
 
   // Form fields
@@ -28,15 +28,17 @@ export default function RegisterScreen({ onGoToLogin }) {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user" }
       });
-      videoRef.current.srcObject = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
       streamRef.current = stream;
       setCameraReady(true);
     } catch (err) {
       setStatus("error");
       if (err.name === "NotAllowedError") {
-        setMessage("Camera access denied.");
+        setMessage("Camera access denied. Please grant permissions.");
       } else if (err.name === "NotFoundError") {
-        setMessage("No camera found.");
+        setMessage("No webcam was detected on this device.");
       } else {
         setMessage("Camera error: " + err.message);
       }
@@ -45,23 +47,32 @@ export default function RegisterScreen({ onGoToLogin }) {
 
   function captureFrame() {
     const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+      return null;
+    }
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth;
     canvas.height = video.videoHeight;
-    canvas.getContext("2d").drawImage(video, 0, 0);
-    return new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.9));
+    const ctx = canvas.getContext("2d");
+    
+    // Mirror the frame drawing to match what user sees
+    ctx.translate(canvas.width, 0);
+    ctx.scale(-1, 1);
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    
+    return new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.95));
   }
 
   async function handleRegister() {
     // Basic validation
     if (!name.trim() || !email.trim() || !password.trim()) {
       setStatus("error");
-      setMessage("Please fill in all fields.");
+      setMessage("All registration details must be filled in.");
       return;
     }
     if (!cameraReady) {
       setStatus("error");
-      setMessage("Camera not ready.");
+      setMessage("Webcam initialization is not complete.");
       return;
     }
 
@@ -73,7 +84,7 @@ export default function RegisterScreen({ onGoToLogin }) {
       
       if (!imageBlob || imageBlob.size < 1000) {
         setStatus("error");
-        setMessage("Captured image is invalid or empty. Ensure camera is working.");
+        setMessage("Webcam frame loading. Please wait a moment and try again.");
         return;
       }
 
@@ -83,15 +94,12 @@ export default function RegisterScreen({ onGoToLogin }) {
       if (USE_MOCK) {
         await new Promise(r => setTimeout(r, 1400));
         data = { success: true, message: "Registered successfully!" };
-        // To test failure, comment above and uncomment below:
-        // data = { success: false, reason: "Email already exists" };
       } else {
         const formData = new FormData();
         formData.append("name", name);
         formData.append("email", email);
         formData.append("password", password);
         formData.append("selfie", imageBlob, "selfie.jpg");
-        // ⚠️ Do NOT set Content-Type — browser sets it automatically
 
         const response = await fetch("http://localhost:8080/register", {
           method: "POST",
@@ -103,88 +111,92 @@ export default function RegisterScreen({ onGoToLogin }) {
 
       if (USE_MOCK ? data.success : ok) {
         setStatus("success");
-        setMessage("Registered! You can now log in.");
+        setMessage("Identity enrolled! Redirecting to login portal...");
+        setTimeout(() => {
+          onGoToLogin();
+        }, 1500);
       } else {
         setStatus("error");
-        setMessage(data.detail || data.reason || "Registration failed.");
+        setMessage(data.detail || "Registration rejected. Please verify photo quality.");
       }
 
     } catch (err) {
       setStatus("error");
-      setMessage("Network error: " + err.message);
+      setMessage("Network connection error: " + err.message);
     }
   }
 
   return (
-    <div style={styles.page}>
-      <div style={styles.card}>
-        <h2 style={styles.title}>Create Account</h2>
+    <div className="page-container">
+      <div className="glass-card">
+        <h2 className="card-title">Enroll Identity</h2>
 
-        {/* Camera preview */}
-        <video ref={videoRef} autoPlay playsInline muted style={styles.video} />
+        {/* Camera viewport */}
+        <div className={`camera-wrapper ${cameraReady ? "active" : ""} ${status === "loading" ? "loading" : ""}`}>
+          <video ref={videoRef} autoPlay playsInline muted className="camera-video" />
+          <div className="scan-line" />
+          <div className="viewfinder-bracket bracket-tl" />
+          <div className="viewfinder-bracket bracket-tr" />
+          <div className="viewfinder-bracket bracket-bl" />
+          <div className="viewfinder-bracket bracket-br" />
+        </div>
 
         {/* Input fields */}
-        <input
-          type="text"
-          placeholder="Full Name"
-          value={name}
-          onChange={e => setName(e.target.value)}
-          style={styles.input}
-        />
-        <input
-          type="email"
-          placeholder="Email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-          style={styles.input}
-        />
-        <input
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={e => setPassword(e.target.value)}
-          style={styles.input}
-        />
+        <div className="input-group">
+          <input
+            type="text"
+            placeholder="Full Name"
+            value={name}
+            onChange={e => setName(e.target.value)}
+            className="form-input"
+            disabled={status === "loading"}
+          />
+        </div>
+        <div className="input-group">
+          <input
+            type="email"
+            placeholder="Email Address"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            className="form-input"
+            disabled={status === "loading"}
+          />
+        </div>
+        <div className="input-group">
+          <input
+            type="password"
+            placeholder="Secure Password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            className="form-input"
+            disabled={status === "loading"}
+          />
+        </div>
 
         {/* Register button */}
         <button
           onClick={handleRegister}
           disabled={!cameraReady || status === "loading"}
-          style={{
-            ...styles.button,
-            background: "#16a34a",
-            opacity: (!cameraReady || status === "loading") ? 0.6 : 1,
-          }}
+          className="btn-primary btn-success"
         >
-          {status === "loading" ? "Registering..." : "Capture & Register"}
+          {status === "loading" ? "Processing Enrollment..." : "Capture & Create Account"}
         </button>
 
-        {/* Status message */}
+        {/* Status message banner */}
         {message && (
-          <p style={{ color: status === "error" ? "#e53e3e" : "#16a34a", marginTop: "4px", textAlign: "center" }}>
+          <div className={`status-msg ${status === "error" ? "error" : "success"}`}>
             {message}
-          </p>
+          </div>
         )}
 
         {/* Switch to login */}
-        <p style={styles.switchText}>
-          Already registered?{" "}
-          <span style={styles.link} onClick={onGoToLogin}>
-            Log in here
+        <p className="nav-text">
+          Already have an account?{" "}
+          <span className="nav-link" onClick={onGoToLogin}>
+            Access Portal
           </span>
         </p>
       </div>
     </div>
   );
 }
-
-const styles = {
-  page:       { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f4f8" },
-  card:       { background: "#fff", borderRadius: "12px", padding: "32px", boxShadow: "0 4px 20px rgba(0,0,0,0.1)", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px", width: "360px" },
-  title:      { margin: 0, fontSize: "22px", fontWeight: "700" },
-  video:      { width: "300px", height: "225px", borderRadius: "8px", background: "#000", border: "2px solid #e2e8f0" },
-  input:      { width: "100%", padding: "10px 14px", fontSize: "15px", border: "1px solid #cbd5e0", borderRadius: "8px", outline: "none", boxSizing: "border-box" },
-  button:     { padding: "12px 28px", fontSize: "16px", fontWeight: "600", color: "#fff", border: "none", borderRadius: "8px", cursor: "pointer", width: "100%" },
-  switchText: { margin: "4px 0 0", fontSize: "14px", color: "#718096" },
-  link:       { color: "#2563eb", cursor: "pointer", fontWeight: "600" },
-};
