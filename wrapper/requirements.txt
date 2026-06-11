@@ -4,6 +4,7 @@ httpx
 python-multipart
 pyjwt
 passlib[bcrypt]
+bcrypt==3.2.2
 psycopg2-binary
 sqlalchemy
 python-dotenv

@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from "react";
 
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 export default function LoginScreen({ onLoginSuccess, onGoToRegister }) {
   const videoRef = useRef(null);
@@ -52,9 +52,8 @@ export default function LoginScreen({ onLoginSuccess, onGoToRegister }) {
     setMessage("");
 
     try {
-      await captureFrame();
-
       let data;
+      let ok = true;
 
       if (USE_MOCK) {
         await new Promise(r => setTimeout(r, 1200));
@@ -69,16 +68,17 @@ export default function LoginScreen({ onLoginSuccess, onGoToRegister }) {
           method: "POST",
           body: formData,
         });
+        ok = response.ok;
         data = await response.json();
       }
 
-      if (data.token) {
+      if (ok && data.token) {
         setStatus("success");
         setMessage("Login successful!");
         onLoginSuccess(data.token, data.name || "User");
       } else {
         setStatus("error");
-        setMessage(data.reason || "Login failed. Face not recognized.");
+        setMessage(data.detail || data.reason || "Login failed. Face not recognized.");
       }
 
     } catch (err) {

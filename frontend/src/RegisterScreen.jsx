@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState } from "react";
 
-const USE_MOCK = true;
+const USE_MOCK = false;
 
 export default function RegisterScreen({ onGoToLogin }) {
   const videoRef = useRef(null);
@@ -72,6 +72,7 @@ export default function RegisterScreen({ onGoToLogin }) {
       const imageBlob = await captureFrame();
 
       let data;
+      let ok = true;
 
       if (USE_MOCK) {
         await new Promise(r => setTimeout(r, 1400));
@@ -90,15 +91,16 @@ export default function RegisterScreen({ onGoToLogin }) {
           method: "POST",
           body: formData,
         });
+        ok = response.ok;
         data = await response.json();
       }
 
-      if (data.success) {
+      if (USE_MOCK ? data.success : ok) {
         setStatus("success");
         setMessage("Registered! You can now log in.");
       } else {
         setStatus("error");
-        setMessage(data.reason || "Registration failed.");
+        setMessage(data.detail || data.reason || "Registration failed.");
       }
 
     } catch (err) {
