@@ -60,14 +60,30 @@ async def register(
 
     # 4. Read selfie bytes
     image_bytes = await selfie.read()
+    if not image_bytes or len(image_bytes) < 1000:
+        db.delete(new_user)
+        db.commit()
+        raise HTTPException(status_code=400, detail="Invalid or empty image uploaded")
 
     # 5. Call enroll_face
     zep_res = await enroll_face(new_user.id, image_bytes)
 
     # 6. Check ZepIris response
-    iqa = zep_res.get("imageQualityAssessment", {})
+    # ZepIris /insert wraps 422 IQA failures inside a 'detail' dictionary
+    if "detail" in zep_res and isinstance(zep_res["detail"], dict):
+        iqa = zep_res["detail"].get("imageQualityAssessment", {})
+    else:
+        iqa = zep_res.get("imageQualityAssessment", {})
+        
     if not iqa.get("passed", True):
-        failed_checks = [k for k, v in iqa.get("checks", {}).items() if not v]
+        failed_checks = []
+        if "nsfw" in iqa and not iqa["nsfw"].get("is_safe", True):
+            failed_checks.append("nsfw")
+        if "spoof" in iqa and not iqa["spoof"].get("is_live", True):
+            failed_checks.append("liveness")
+        if "blur" in iqa and not iqa["blur"].get("is_sharp", True):
+            failed_checks.append("blur")
+            
         detail = f"Image quality check failed: {', '.join(failed_checks) if failed_checks else 'low quality'}"
         db.delete(new_user)
         db.commit()
@@ -93,6 +109,8 @@ async def login(
 ):
     # 1. Read selfie bytes
     image_bytes = await selfie.read()
+    if not image_bytes or len(image_bytes) < 1000:
+        raise HTTPException(status_code=400, detail="Invalid or empty image uploaded")
 
     # 2. Call search_face
     zep_res = await search_face(image_bytes)
@@ -100,7 +118,14 @@ async def login(
     # 3. Check imageQualityAssessment.passed
     iqa = zep_res.get("imageQualityAssessment", {})
     if not iqa.get("passed", True):
-        failed_checks = [k for k, v in iqa.get("checks", {}).items() if not v]
+        failed_checks = []
+        if "nsfw" in iqa and not iqa["nsfw"].get("is_safe", True):
+            failed_checks.append("nsfw")
+        if "spoof" in iqa and not iqa["spoof"].get("is_live", True):
+            failed_checks.append("liveness")
+        if "blur" in iqa and not iqa["blur"].get("is_sharp", True):
+            failed_checks.append("blur")
+            
         detail = f"Image quality check failed: {', '.join(failed_checks) if failed_checks else 'low quality'}"
         raise HTTPException(status_code=422, detail=detail)
 

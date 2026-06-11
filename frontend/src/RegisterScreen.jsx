@@ -70,6 +70,12 @@ export default function RegisterScreen({ onGoToLogin }) {
 
     try {
       const imageBlob = await captureFrame();
+      
+      if (!imageBlob || imageBlob.size < 1000) {
+        setStatus("error");
+        setMessage("Captured image is invalid or empty. Ensure camera is working.");
+        return;
+      }
 
       let data;
       let ok = true;

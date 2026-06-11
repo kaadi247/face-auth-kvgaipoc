@@ -62,6 +62,11 @@ export default function LoginScreen({ onLoginSuccess, onGoToRegister }) {
         // data = { reason: "Face not recognized" };
       } else {
         const imageBlob = await captureFrame();
+        if (!imageBlob || imageBlob.size < 1000) {
+          setStatus("error");
+          setMessage("Captured image is invalid or empty. Ensure camera is working.");
+          return;
+        }
         const formData = new FormData();
         formData.append("selfie", imageBlob, "selfie.jpg");
         const response = await fetch("http://localhost:8080/login", {
