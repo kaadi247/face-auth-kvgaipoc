@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+httpx
+python-multipart
+pyjwt
+passlib[bcrypt]
+psycopg2-binary
+sqlalchemy
+python-dotenv
