@@ -20,7 +20,15 @@ async def enroll_face(user_id: str, image_bytes: bytes) -> dict:
         except httpx.RequestError as e:
             raise HTTPException(status_code=503, detail="ZepIris is unreachable") from e
         except httpx.HTTPStatusError as e:
-            return e.response.json()
+            if 400 <= e.response.status_code < 500:
+                try:
+                    return e.response.json()
+                except Exception:
+                    pass
+            raise HTTPException(
+                status_code=502,
+                detail=f"ZepIris error during enrollment: {e.response.text}"
+            ) from e
 
 async def search_face(image_bytes: bytes) -> dict:
     url = f"{settings.ZEPIRIS_URL}/v1/faces/search"
@@ -43,7 +51,15 @@ async def search_face(image_bytes: bytes) -> dict:
         except httpx.RequestError as e:
             raise HTTPException(status_code=503, detail="ZepIris is unreachable") from e
         except httpx.HTTPStatusError as e:
-            return e.response.json()
+            if 400 <= e.response.status_code < 500:
+                try:
+                    return e.response.json()
+                except Exception:
+                    pass
+            raise HTTPException(
+                status_code=502,
+                detail=f"ZepIris error during search: {e.response.text}"
+            ) from e
 
 async def delete_face(user_id: str) -> dict:
     url = f"{settings.ZEPIRIS_URL}/v1/faces/delete"
@@ -58,4 +74,12 @@ async def delete_face(user_id: str) -> dict:
         except httpx.RequestError as e:
             raise HTTPException(status_code=503, detail="ZepIris is unreachable") from e
         except httpx.HTTPStatusError as e:
-            return e.response.json()
+            if 400 <= e.response.status_code < 500:
+                try:
+                    return e.response.json()
+                except Exception:
+                    pass
+            raise HTTPException(
+                status_code=502,
+                detail=f"ZepIris error during deletion: {e.response.text}"
+            ) from e

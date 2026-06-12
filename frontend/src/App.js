@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import LoginScreen from "./LoginScreen";
 import RegisterScreen from "./RegisterScreen";
+import "./App.css";
 
 export default function App() {
   const [screen, setScreen] = useState("login"); // "login" | "register" | "dashboard"
@@ -38,31 +39,26 @@ export default function App() {
 
   // Dashboard — shown after successful login
   return (
-    <div style={styles.page}>
-      <div style={styles.card}>
-        <div style={styles.avatar}>
-          {user?.charAt(0).toUpperCase()}
+    <div className="page-container">
+      <div className="glass-card">
+        <div className="avatar-ring">
+          <span className="avatar-text">
+            {user?.charAt(0).toUpperCase()}
+          </span>
         </div>
-        <h2 style={{ margin: 0 }}>Welcome, {user}!</h2>
-        <p style={{ color: "#718096", margin: 0 }}>You are logged in successfully.</p>
-        <div style={styles.tokenBox}>
-          <p style={styles.tokenLabel}>JWT Token (stored in memory)</p>
-          <p style={styles.tokenValue}>{token}</p>
+        
+        <h2 className="card-title">Welcome back, {user}!</h2>
+        <p className="dashboard-desc">You have successfully authenticated using face recognition.</p>
+        
+        <div className="token-container">
+          <p className="token-title">Secure JWT Session Token</p>
+          <div className="token-body">{token}</div>
         </div>
-        <button onClick={handleLogout} style={styles.logoutBtn}>
-          Log out
+        
+        <button onClick={handleLogout} className="btn-primary btn-logout">
+          Disconnect Session
         </button>
       </div>
     </div>
   );
 }
-
-const styles = {
-  page:       { minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "#f0f4f8" },
-  card:       { background: "#fff", borderRadius: "12px", padding: "40px", boxShadow: "0 4px 20px rgba(0,0,0,0.1)", display: "flex", flexDirection: "column", alignItems: "center", gap: "16px", width: "360px" },
-  avatar:     { width: "64px", height: "64px", borderRadius: "50%", background: "#2563eb", color: "#fff", fontSize: "28px", fontWeight: "700", display: "flex", alignItems: "center", justifyContent: "center" },
-  tokenBox:   { background: "#f7fafc", border: "1px solid #e2e8f0", borderRadius: "8px", padding: "12px", width: "100%", boxSizing: "border-box" },
-  tokenLabel: { margin: "0 0 4px", fontSize: "11px", color: "#a0aec0", fontWeight: "600", textTransform: "uppercase" },
-  tokenValue: { margin: 0, fontSize: "11px", color: "#4a5568", wordBreak: "break-all" },
-  logoutBtn:  { padding: "10px 24px", fontSize: "15px", fontWeight: "600", background: "#e53e3e", color: "#fff", border: "none", borderRadius: "8px", cursor: "pointer", width: "100%" },
-};

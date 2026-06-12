@@ -22,7 +22,7 @@ app = FastAPI(title="KVGAI Auth", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
-    allow_credentials=True,
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -42,7 +42,12 @@ async def register(
     # 1. Check email not already in DB
     existing_user = db.query(User).filter(User.email == email).first()
     if existing_user:
-        raise HTTPException(status_code=409, detail="Email already registered")
+        if not existing_user.face_enrolled:
+            # Clean up incomplete user registration attempt
+            db.delete(existing_user)
+            db.commit()
+        else:
+            raise HTTPException(status_code=409, detail="Email already registered")
 
     # 2. Hash password
     hashed_pwd = hash_password(password)
@@ -58,49 +63,58 @@ async def register(
     db.commit()
     db.refresh(new_user)
 
-    # 4. Read selfie bytes
-    image_bytes = await selfie.read()
-    if not image_bytes or len(image_bytes) < 1000:
-        db.delete(new_user)
-        db.commit()
-        raise HTTPException(status_code=400, detail="Invalid or empty image uploaded")
+    try:
+        # 4. Read selfie bytes
+        image_bytes = await selfie.read()
+        if not image_bytes or len(image_bytes) < 1000:
+            raise HTTPException(status_code=400, detail="Invalid or empty image uploaded")
 
-    # 5. Call enroll_face
-    zep_res = await enroll_face(new_user.id, image_bytes)
+        # 5. Call enroll_face
+        zep_res = await enroll_face(new_user.id, image_bytes)
 
-    # 6. Check ZepIris response
-    # ZepIris /insert wraps 422 IQA failures inside a 'detail' dictionary
-    if "detail" in zep_res and isinstance(zep_res["detail"], dict):
-        iqa = zep_res["detail"].get("imageQualityAssessment", {})
-    else:
-        iqa = zep_res.get("imageQualityAssessment", {})
-        
-    if not iqa.get("passed", True):
-        failed_checks = []
-        if "nsfw" in iqa and not iqa["nsfw"].get("is_safe", True):
-            failed_checks.append("nsfw")
-        if "spoof" in iqa and not iqa["spoof"].get("is_live", True):
-            failed_checks.append("liveness")
-        if "blur" in iqa and not iqa["blur"].get("is_sharp", True):
-            failed_checks.append("blur")
+        # 6. Check ZepIris response
+        # Check if ZepIris returned a direct error detail string (legacy/docker mock error)
+        if "detail" in zep_res and isinstance(zep_res["detail"], str):
+            raise HTTPException(status_code=400, detail=zep_res["detail"])
+
+        # ZepIris /insert wraps 422 IQA failures inside a 'detail' dictionary
+        if "detail" in zep_res and isinstance(zep_res["detail"], dict):
+            iqa = zep_res["detail"].get("imageQualityAssessment", {})
+        else:
+            iqa = zep_res.get("imageQualityAssessment", {})
             
-        detail = f"Image quality check failed: {', '.join(failed_checks) if failed_checks else 'low quality'}"
+        if not iqa.get("passed", True):
+            failed_checks = []
+            if "nsfw" in iqa and not iqa["nsfw"].get("is_safe", True):
+                failed_checks.append("nsfw")
+            if "spoof" in iqa and not iqa["spoof"].get("is_live", True):
+                failed_checks.append("liveness")
+            if "blur" in iqa and not iqa["blur"].get("is_sharp", True):
+                failed_checks.append("blur")
+                
+            detail = f"Image quality check failed: {', '.join(failed_checks) if failed_checks else 'low quality'}"
+            raise HTTPException(status_code=422, detail=detail)
+
+        # Support both refactored (nested userOperationResult) and docker mock (root status) formats
+        uor = zep_res.get("userOperationResult", {})
+        status = uor.get("status") if isinstance(uor, dict) else None
+        if not status:
+            status = zep_res.get("status")
+
+        if status != "success":
+            raise HTTPException(status_code=500, detail="Failed to enroll face in ZepIris")
+
+        # 7. Update face_enrolled
+        new_user.face_enrolled = True
+        db.commit()
+
+        # 8. Return success
+        return {"message": "Registration successful", "user_id": new_user.id}
+
+    except Exception as e:
         db.delete(new_user)
         db.commit()
-        raise HTTPException(status_code=422, detail=detail)
-
-    uor = zep_res.get("userOperationResult", {})
-    if uor.get("status") != "success":
-        db.delete(new_user)
-        db.commit()
-        raise HTTPException(status_code=500, detail="Failed to enroll face in ZepIris")
-
-    # 7. Update face_enrolled
-    new_user.face_enrolled = True
-    db.commit()
-
-    # 8. Return success
-    return {"message": "Registration successful", "user_id": new_user.id}
+        raise e
 
 @app.post("/login", response_model=LoginResponse)
 async def login(
@@ -114,6 +128,10 @@ async def login(
 
     # 2. Call search_face
     zep_res = await search_face(image_bytes)
+
+    # Check if ZepIris returned a direct error detail string (legacy/docker mock error)
+    if "detail" in zep_res and isinstance(zep_res["detail"], str):
+        raise HTTPException(status_code=400, detail=zep_res["detail"])
 
     # 3. Check imageQualityAssessment.passed
     iqa = zep_res.get("imageQualityAssessment", {})
@@ -130,8 +148,13 @@ async def login(
         raise HTTPException(status_code=422, detail=detail)
 
     # 4. Check searchResult.matches
+    # Support both refactored (nested searchResult) and docker mock (root matches) formats
     search_res = zep_res.get("searchResult", {})
-    matches = search_res.get("matches", [])
+    if isinstance(search_res, dict) and "matches" in search_res:
+        matches = search_res.get("matches", [])
+    else:
+        matches = zep_res.get("matches", [])
+
     if not matches:
         raise HTTPException(status_code=401, detail="Face not recognized")
 
