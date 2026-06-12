@@ -20,12 +20,11 @@ echo "Using Project ID: ${PROJECT_ID}"
 echo "Using Region: ${REGION}"
 
 # 1. Enable Required Google Cloud APIs
-echo "[1/6] Enabling Google Cloud APIs..."
-gcloud services enable \
-    run.googleapis.com \
-    sqladmin.googleapis.com \
-    artifactregistry.googleapis.com \
-    compute.googleapis.com
+echo "[1/6] Enabling Google Cloud APIs (continuing if already enabled)..."
+gcloud services enable run.googleapis.com || echo "Warning: run.googleapis.com could not be enabled (it may already be enabled)."
+gcloud services enable sqladmin.googleapis.com || echo "Warning: sqladmin.googleapis.com could not be enabled (it may already be enabled)."
+gcloud services enable artifactregistry.googleapis.com || echo "Warning: artifactregistry.googleapis.com could not be enabled (it may already be enabled)."
+gcloud services enable compute.googleapis.com || echo "Warning: compute.googleapis.com could not be enabled (it may already be enabled)."
 
 # 2. Setup Google Cloud Storage Bucket for face images
 echo "[2/6] Provisioning Google Cloud Storage Bucket..."
